@@ -1,86 +1,116 @@
-# Rigol DHO1104 Power Analyzer
+# Rigol DS1054Z Power Analyzer
 
 **English** | [Türkçe](#turkce)
 
-Project Version : V0.1  
-Web Site : [www.firatdeveci.com](https://www.firatdeveci.com/)  
-Author : FIRAT DEVECI
+Project Version : V0.1.0 (Rust, Linux)  
+Original Program and Design : FIRAT DEVECI, [www.firatdeveci.com](https://www.firatdeveci.com/)
 
-This is a PC program that turns a Rigol DHO1104 oscilloscope into a power analyzer. It controls the scope over the network, reads the raw samples and calculates power quality, harmonics, spectrum, efficiency and 3-phase power.
+This is a Linux program that turns a Rigol DS1054Z oscilloscope into a power analyzer. It controls the scope over the network, reads the raw samples and calculates power quality, harmonics, spectrum, efficiency and 3-phase power.
 
-It is a single exe: no installation, no extra files. Turkish and English, dark and light theme.
+It is a Rust port of Fırat Deveci's C# program [Rigol DHO1104 Power Analyzer](https://github.com/firatdeveci/Rigol-DHO1104-Power-Analyzer), adapted to the DS1054Z. The layout, colours and order of the tabs follow the original. Turkish and English, dark and light theme.
 
-![Power Quality](docs/power.png)
+![Power Quality](docs/ds1054z/power.png)
 
 ## Features
 
-- **Live Screen**: the scope's screen on the PC with mouse control, screenshots (PNG) and video recording (MP4)
+- **Live Screen**: the scope's screen on the PC, its menu and channel keys by mouse, screenshots (PNG) and video recording (MP4)
 - **Power Quality**: V, I, P, S, Q, PF, cos φ, THD, crest factor, frequency and vector diagram
 - **Harmonics**: table and bar graph with the limits of IEC 61000-3-2 and EN 61000-3-2 AM 14
 - **FFT**: spectrum with peak search, and a conducted EMI pre-test with quasi-peak and average detectors against EN 55032 and EN 55015 limits
 - **Efficiency**: input and output power at the same time, up to 4 outputs measured one after the other
 - **3-Phase Power**: 3-wire measurement with two wattmeters, unbalance and vector diagram
-- **Auto Setup**: finds suitable scope settings and takes one single shot; the scope is not triggered continuously
+- **Auto Setup**: finds suitable scope settings and takes one single shot
 - **Files**: save a measurement and open it again later, PDF report, Excel and CSV export
 - **Wiring Help**: connection diagrams for every measurement
 - **Demo Scope**: try the program without a scope
 
 | Harmonics | FFT |
 | --- | --- |
-| ![Harmonics](docs/harmonics.png) | ![FFT](docs/fft.png) |
-| **Efficiency** | **3-Phase Power** |
-| ![Efficiency](docs/efficiency.png) | ![3-Phase Power](docs/three-phase.png) |
-| **Live Screen (Turkish)** | **Wiring Help** |
-| ![Live Screen](docs/live.png) | ![Wiring Help](docs/help.png) |
+| ![Harmonics](docs/ds1054z/harmonics.png) | ![FFT](docs/ds1054z/fft.png) |
+| **EMI Pre-Test** | **Efficiency** |
+| ![EMI Pre-Test](docs/ds1054z/emi.png) | ![Efficiency](docs/ds1054z/efficiency.png) |
+| **3-Phase Power** | **Wiring Help** |
+| ![3-Phase Power](docs/ds1054z/three-phase.png) | ![Wiring Help](docs/ds1054z/help.png) |
 
-The pictures marked DEMO show the built-in demo scope. The live screen is from a real scope.
+The pictures marked DEMO show the built-in demo scope. The live screen below is from a real DS1054Z.
+
+![Live Screen](docs/ds1054z/live.png)
+
+## Build and Run
+
+You need [Rust](https://rustup.rs) and a C linker (`build-essential` on Ubuntu). It was built with Rust 1.98.1 on Ubuntu 26.04.
+
+```bash
+git clone https://github.com/coskunergan/Rigol-DS1054Z-Power-Analyzer.git
+cd Rigol-DS1054Z-Power-Analyzer/rust
+cargo build --release
+./target/release/rigol-power-analyzer
+```
+
+The result is one file without further files beside it. Video recording also needs `ffmpeg`.
+
+## Connect the Scope to the Network
+
+The program uses the LAN socket of the scope (TCP port 5555). USB is not supported.
+
+1. Plug a network cable into the scope and your router. Press **Utility** on the scope, then **IO Setting**.
+
+   ![Utility menu](docs/ds1054z/lan-1-utility.png)
+
+2. Press **LAN Conf.**
+
+   ![IO Setting menu](docs/ds1054z/lan-2-io-setting.png)
+
+3. Press **Configure** and set **DHCP** to **Yes**, then press **Apply**. When **Net Config Success!** appears, read the **IP Address**. This is the address for the program.
+
+   ![Lan Setting](docs/ds1054z/lan-3-lan-conf.png)
+
+An address that starts with 169.254 means that the scope got none from the router: check the cable and that DHCP is on Yes. The router may give another address later; **Find Scope** finds it again.
 
 ## How to Use
 
-1. Download [RigolPowerAnalyzer.exe](bin/RigolPowerAnalyzer.exe) and start it. You need Windows with .NET Framework 4.8.
-2. Connect the scope to the same network as the PC.
-3. Type the IP address of the scope, or press **Find Scope**, then press **Connect**.
-4. Set the probe ratio of each channel on the scope, and choose A as the unit of a current channel.
-5. Open a measurement tab and press **Auto Setup** or **Single Shot**.
+1. Type the IP address of the scope, or press **Find Scope**, then press **Connect**.
+2. Set the probe ratio of each channel on the scope, and choose A as the unit of a current channel.
+3. Open a measurement tab and press **Auto Setup** or **Single Shot**.
 
 To try it without a scope, choose **Demo Scope** as the address.
 
+## What Is Different on the DS1054Z
+
+- It has no live video. The live screen is a row of screenshots, about 85 a minute.
+- It has 8-bit samples instead of 12-bit ones, so small signals and the EMI pre-test show more noise. Use as much of the screen height as possible.
+- A single shot with 300,000 points takes 4 to 6 seconds; millions of points take half a minute or more.
+- With the 100 MHz option the scope calls itself DS1104Z. The program shows DS1054Z.
+
 ## Supported Scopes
 
-The program is written for and tested with the DHO1104, which may report itself as HDO1104. It also contains settings for the HDO1204 and the DHO800/DHO900 series. Other models may work, but they were not tried.
+The program was tested with one DS1054Z (firmware 00.04.04.SP4, with the 100 MHz option). Other DS1000Z models should be alike, but they were not tried. The settings of the DHO800/DHO900/DHO1000 series were taken over from the original program and were not tried with this version either.
 
-## Accuracy Test
+## What Was Tested
 
-The program was checked with known signals from a signal generator (MHS-5200A): sine, square, triangle, pulse and distorted waves from 5 Hz to 100 kHz.
+- On the real scope: connecting, finding it in the network, live screen, screenshot, video, a single shot in every measurement tab, and Auto Setup as far as the missing current signal allowed. The EMI pre-test was run only with the demo scope.
+- The 1 kHz signal of the scope's own probe output: the program shows 1.000 kHz and 2.96 to 2.99 V peak to peak, the scope itself 1.00 kHz and 3.04 V.
+- Calculations with computed waves whose values are known, for 8-bit samples too.
+- Lost, silent, very slow and nonsensical connections: the window goes on and the program recovers.
 
-| Value | Largest Difference | Compared With |
-| --- | --- | --- |
-| Active power P | 0.99 % of S on a very small signal (0.14 VA), otherwise 0.54 % of S | The scope's own measurement |
-| THD | 0.14 points (0.48 points on a 10 % pulse, whose real duty is about 9.96 %) | The wave that was set |
-| cos φ | 0.005 | The wave that was set |
+**Mains voltage, real currents and loads have not been measured with this version yet**, and no calibrated reference instrument was used. The accuracy figures of the original program were taken with a DHO1104 and do not hold for the DS1054Z.
 
-No calibrated reference instrument was used.
-
-## Build
-
-Run `build.ps1` in PowerShell. It uses the compiler that comes with .NET Framework, and Visual Studio is not needed. The result is `bin\RigolPowerAnalyzer.exe`.
-
-`tests\run.ps1` builds and runs the tests without a scope.
+`cargo test` in the folder `rust` runs the tests without a scope.
 
 ## Please Note
 
 - The limit checks are pre-tests. They do not replace a measurement in an accredited laboratory.
 - All channels of the scope share one ground, which is tied to earth. Use only differential or isolated probes on the mains.
-- I am not responsible for any problems that may occur to your device.
+- Nobody but you is responsible for problems that may occur to your device.
 - This is an independent project. It is not connected with Rigol.
+
+## Original Program
+
+Fırat Deveci's C# source for Windows and the DHO1104 is still in this repository without changes (`src`, `tests`, `build.ps1`). The Rust program is in the folder `rust`.
 
 ## License
 
-GNU General Public License v3.0, see [LICENSE](LICENSE).
-
-V0.1 - First Release
-
-info [@] firatdeveci.com
+GNU General Public License v3.0, see [LICENSE](LICENSE). The program contains the Liberation Sans fonts under their [own license](rust/assets/LiberationSans-LICENSE.txt).
 
 ---
 
@@ -88,64 +118,89 @@ info [@] firatdeveci.com
 
 # Türkçe
 
-Bu program, Rigol DHO1104 osiloskobu bir güç analizörüne dönüştürür. Skopu ağ üzerinden kontrol eder, ham örnekleri okur; güç kalitesi, harmonik, spektrum, verim ve 3 faz güç değerlerini hesaplar.
+Bu Linux programı, Rigol DS1054Z osiloskobu bir güç analizörüne dönüştürür. Skopu ağ üzerinden kontrol eder, ham örnekleri okur; güç kalitesi, harmonik, spektrum, verim ve 3 faz güç değerlerini hesaplar.
 
-Tek bir exe dosyasıdır: kurulum gerekmez, yanında başka dosya istemez. Türkçe ve İngilizce, koyu ve açık tema vardır.
+Fırat Deveci'nin C# ile yazdığı [Rigol DHO1104 Power Analyzer](https://github.com/firatdeveci/Rigol-DHO1104-Power-Analyzer) programının DS1054Z'ye uyarlanmış Rust çevirisidir. Yerleşim, renkler ve sekme sırası özgün programa uyar. Türkçe ve İngilizce, koyu ve açık tema vardır.
 
 ## Özellikler
 
-- **Canlı Ekran**: skop ekranı bilgisayarda; fareyle kontrol, ekran görüntüsü (PNG) ve video kaydı (MP4)
+- **Canlı Ekran**: skop ekranı bilgisayarda; menü ve kanal tuşları fareyle, ekran görüntüsü (PNG) ve video kaydı (MP4)
 - **Güç Kalitesi**: V, I, P, S, Q, PF, cos φ, THD, tepe faktörü, frekans ve vektör diyagramı
 - **Harmonikler**: IEC 61000-3-2 ve EN 61000-3-2 AM 14 sınırlarıyla tablo ve çubuk grafik
 - **FFT**: tepe aramalı spektrum; EN 55032 ve EN 55015 sınırlarına göre quasi-peak ve average dedektörlü iletkenlik EMI ön testi
 - **Verim**: giriş ve çıkış gücü aynı anda ölçülür; en çok 4 çıkış sırayla ölçülür
 - **3-Faz Güç**: iki wattmetre yöntemiyle 3 telli ölçüm, dengesizlik ve vektör diyagramı
-- **Otomatik Ayar**: uygun skop ayarlarını bulur ve tek ölçüm alır; skop sürekli tetiklenmez
+- **Otomatik Ayar**: uygun skop ayarlarını bulur ve tek ölçüm alır
 - **Dosyalar**: ölçümü kaydedip sonra yeniden açma, PDF rapor, Excel ve CSV
 - **Bağlantı Yardımı**: her ölçüm için bağlantı şeması
 - **Demo Skop**: programı skop olmadan deneme
 
-Ekran resimleri yukarıdaki İngilizce bölümdedir. DEMO yazan resimler programın kendi demo skopuyla, canlı ekran resmi gerçek bir skopla alınmıştır.
+Ekran resimleri yukarıdaki İngilizce bölümdedir. DEMO yazan resimler programın kendi demo skopuyla, canlı ekran resmi gerçek bir DS1054Z ile alınmıştır.
+
+## Derleme ve Çalıştırma
+
+[Rust](https://rustup.rs) ve bir C bağlayıcısı (Ubuntu'da `build-essential`) gerekir. Ubuntu 26.04 üzerinde Rust 1.98.1 ile derlendi.
+
+```bash
+git clone https://github.com/coskunergan/Rigol-DS1054Z-Power-Analyzer.git
+cd Rigol-DS1054Z-Power-Analyzer/rust
+cargo build --release
+./target/release/rigol-power-analyzer
+```
+
+Sonuç tek dosyadır, yanında başka dosya istemez. Video kaydı için ayrıca `ffmpeg` gerekir.
+
+## Skopu Ağa Bağlama
+
+Program skopun LAN bağlantısını (TCP 5555 portu) kullanır. USB desteklenmez.
+
+1. Ağ kablosunu skopa ve modeme takın. Skopta **Utility** tuşuna, sonra **IO Setting** tuşuna basın ([resim](docs/ds1054z/lan-1-utility.png)).
+2. **LAN Conf.** tuşuna basın ([resim](docs/ds1054z/lan-2-io-setting.png)).
+3. **Configure** ile **DHCP** seçeneğini **Yes** yapın, sonra **Apply** tuşuna basın. **Net Config Success!** yazınca **IP Address** satırını okuyun ([resim](docs/ds1054z/lan-3-lan-conf.png)). Programa bu adres yazılır.
+
+Adres 169.254 ile başlıyorsa skop modemden adres alamamıştır: kabloyu ve DHCP'nin Yes olduğunu kontrol edin. Modem ileride başka bir adres verebilir; **Skop Ara** onu yeniden bulur.
 
 ## Kullanım
 
-1. [RigolPowerAnalyzer.exe](bin/RigolPowerAnalyzer.exe) dosyasını indirip çalıştırın. .NET Framework 4.8 yüklü bir Windows gerekir.
-2. Skopu bilgisayarla aynı ağa bağlayın.
-3. Skopun IP adresini yazın veya **Skop Ara** düğmesine basın, sonra **Bağlan** deyin.
-4. Skopta her kanalın prob oranını ayarlayın, akım kanalının birimini A seçin.
-5. Bir ölçüm sekmesi açıp **Otomatik Ayar** veya **Tek Ölçüm** düğmesine basın.
+1. Skopun IP adresini yazın veya **Skop Ara** düğmesine basın, sonra **Bağlan** deyin.
+2. Skopta her kanalın prob oranını ayarlayın, akım kanalının birimini A seçin.
+3. Bir ölçüm sekmesi açıp **Otomatik Ayar** veya **Tek Ölçüm** düğmesine basın.
 
 Skop olmadan denemek için adres olarak **Demo Skop** seçin.
 
+## DS1054Z'de Farklı Olanlar
+
+- Skop canlı video vermez. Canlı ekran art arda alınan ekran görüntüleridir, dakikada yaklaşık 85 kare.
+- Örnekler 12 bit yerine 8 bittir; küçük sinyallerde ve EMI ön testinde gürültü daha fazladır. Sinyal ekran yüksekliğini olabildiğince doldurmalıdır.
+- 300.000 noktalık tek ölçüm 4-6 saniye, milyonlarca nokta yarım dakika veya daha uzun sürer.
+- 100 MHz seçeneği açık olan skop kendini DS1104Z olarak tanıtır. Program DS1054Z yazar.
+
 ## Desteklenen Skoplar
 
-Program DHO1104 için yazıldı ve onunla denendi. Bu skop kendini HDO1104 olarak da tanıtabilir. HDO1204 ve DHO800/DHO900 serisi için de ayarlar içerir. Diğer modeller çalışabilir, ancak denenmedi.
+Program tek bir DS1054Z ile denendi (yazılım 00.04.04.SP4, 100 MHz seçeneği açık). Diğer DS1000Z modelleri benzer çalışmalıdır, ancak denenmedi. DHO800/DHO900/DHO1000 serisinin ayarları özgün programdan alındı, bu sürümle onlar da denenmedi.
 
-## Doğruluk Testi
+## Neler Denendi
 
-Program, sinyal jeneratöründen (MHS-5200A) verilen bilinen sinyallerle denendi: 5 Hz ile 100 kHz arasında sinüs, kare, üçgen, darbe ve bozuk dalgalar.
+- Gerçek skopta: bağlanma, ağda arama, canlı ekran, ekran görüntüsü, video, her ölçüm sekmesinde tek ölçüm ve akım sinyali olmadığı için yalnız gerilim tarafıyla Otomatik Ayar. EMI ön testi yalnız demo skopla denendi.
+- Skopun kendi prob çıkışındaki 1 kHz sinyal: program 1,000 kHz ve tepeden tepeye 2,96-2,99 V, skopun kendisi 1,00 kHz ve 3,04 V gösteriyor.
+- Değerleri bilinen hesaplanmış dalgalarla bütün hesaplar, 8 bit örneklerle de.
+- Kopan, susan, çok yavaşlayan ve anlamsız yanıt veren bağlantılar: pencere çalışmaya devam ediyor, program toparlanıyor.
 
-| Değer | En Büyük Fark | Neye Göre |
-| --- | --- | --- |
-| Aktif güç P | Çok küçük bir sinyalde (0,14 VA) S'nin % 0,99'u, diğerlerinde % 0,54'ü | Skopun kendi ölçümü |
-| THD | 0,14 puan (% 10 darbede 0,48 puan; gerçek darbe genişliği yaklaşık % 9,96) | Verilen dalga |
-| cos φ | 0,005 | Verilen dalga |
+**Şebeke gerilimi, gerçek akım ve yük bu sürümle henüz ölçülmedi.** Kalibre edilmiş bir referans cihaz da kullanılmadı. Özgün programın doğruluk değerleri DHO1104 ile alındı, DS1054Z için geçerli değildir.
 
-Kalibre edilmiş bir referans cihaz kullanılmadı.
-
-## Derleme
-
-PowerShell'de `build.ps1` dosyasını çalıştırın. .NET Framework ile gelen derleyiciyi kullanır, Visual Studio gerekmez. Sonuç `bin\RigolPowerAnalyzer.exe` dosyasıdır.
-
-`tests\run.ps1` testleri skop olmadan derler ve çalıştırır.
+`rust` klasöründe `cargo test` testleri skop olmadan çalıştırır.
 
 ## Lütfen Dikkat
 
 - Sınır kontrolleri ön testtir, akredite bir laboratuvardaki ölçümün yerini tutmaz.
 - Skopun bütün kanallarının toprağı ortaktır ve şebeke toprağına bağlıdır. Şebekede yalnız diferansiyel veya izole prob kullanın.
-- Cihazınızda oluşabilecek sorunlardan sorumlu değilim.
+- Cihazınızda oluşabilecek sorunların sorumluluğu size aittir.
 - Bu bağımsız bir projedir, Rigol ile bağlantısı yoktur.
+
+## Özgün Program
+
+Fırat Deveci'nin Windows ve DHO1104 için yazdığı C# kaynak kodu bu depoda değiştirilmeden durur (`src`, `tests`, `build.ps1`). Rust programı `rust` klasöründedir.
 
 ## Lisans
 
-GNU General Public License v3.0, bkz. [LICENSE](LICENSE).
+GNU General Public License v3.0, bkz. [LICENSE](LICENSE). Programın içindeki Liberation Sans yazı tiplerinin [kendi lisansı](rust/assets/LiberationSans-LICENSE.txt) vardır.

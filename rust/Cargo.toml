@@ -1,0 +1,32 @@
+[package]
+name = "rigol-power-analyzer"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rigol osiloskobunu güç analizörüne dönüştürür (Fırat Deveci'nin C# programının Rust çevirisi)"
+
+[lib]
+name = "rigol_power"
+
+[[bin]]
+name = "rigol-power-analyzer"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
+egui = "0.38"
+rustfft = "6.4"
+rayon = "1"
+flate2 = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+png = "0.18"
+ttf-parser = "0.25"
+rfd = "0.18"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
