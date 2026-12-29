@@ -53,17 +53,13 @@ The result is one file without further files beside it. Video recording also nee
 
 The program uses the LAN socket of the scope (TCP port 5555). USB is not supported.
 
-1. Plug a network cable into the scope and your router. Press **Utility** on the scope, then **IO Setting**.
+1. Plug a network cable into the scope and your router.
+2. Press the **Utility** key on the scope.
+3. In the menu on the right of the screen press **IO Setting**, then **LAN Conf.**
+4. Press **Configure** and set **DHCP** to **Yes**, then press **Apply**.
+5. When **Net Config Success!** appears, read the **IP Address**. This is the address for the program.
 
-   ![Utility menu](docs/ds1054z/lan-1-utility.png)
-
-2. Press **LAN Conf.**
-
-   ![IO Setting menu](docs/ds1054z/lan-2-io-setting.png)
-
-3. Press **Configure** and set **DHCP** to **Yes**, then press **Apply**. When **Net Config Success!** appears, read the **IP Address**. This is the address for the program.
-
-   ![Lan Setting](docs/ds1054z/lan-3-lan-conf.png)
+![Lan Setting](docs/ds1054z/lan.png)
 
 An address that starts with 169.254 means that the scope got none from the router: check the cable and that DHCP is on Yes. The router may give another address later; **Find Scope** finds it again.
 
@@ -154,9 +150,11 @@ Sonuç tek dosyadır, yanında başka dosya istemez. Video kaydı için ayrıca 
 
 Program skopun LAN bağlantısını (TCP 5555 portu) kullanır. USB desteklenmez.
 
-1. Ağ kablosunu skopa ve modeme takın. Skopta **Utility** tuşuna, sonra **IO Setting** tuşuna basın ([resim](docs/ds1054z/lan-1-utility.png)).
-2. **LAN Conf.** tuşuna basın ([resim](docs/ds1054z/lan-2-io-setting.png)).
-3. **Configure** ile **DHCP** seçeneğini **Yes** yapın, sonra **Apply** tuşuna basın. **Net Config Success!** yazınca **IP Address** satırını okuyun ([resim](docs/ds1054z/lan-3-lan-conf.png)). Programa bu adres yazılır.
+1. Ağ kablosunu skopa ve modeme takın.
+2. Skopta **Utility** tuşuna basın.
+3. Ekranın sağındaki menüden **IO Setting**, sonra **LAN Conf.** seçin.
+4. **Configure** ile **DHCP** seçeneğini **Yes** yapın, sonra **Apply** tuşuna basın.
+5. **Net Config Success!** yazınca **IP Address** satırını okuyun. Programa bu adres yazılır ([ekran resmi](docs/ds1054z/lan.png)).
 
 Adres 169.254 ile başlıyorsa skop modemden adres alamamıştır: kabloyu ve DHCP'nin Yes olduğunu kontrol edin. Modem ileride başka bir adres verebilir; **Skop Ara** onu yeniden bulur.
 
