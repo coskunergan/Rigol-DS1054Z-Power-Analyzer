@@ -73,3 +73,28 @@ fn pictures_of_the_scope() {
     b[22..26].copy_from_slice(&i32::MIN.to_le_bytes());
     assert!(any_image(&b).is_err());
 }
+#[test]
+fn mouse_on_the_scope() {
+    use rigol_power::ui::keys::{list_in, target_at, wheel_at, List};
+    let name = |x, y, l| target_at(x, y, l).map(|t| { assert!(t.keys.len() > 1 || t.area.expand(3.0).contains(egui::pos2(x, y)), "{x} {y} {:?}", t.area); t.keys.join(" ").replace("PRESs ", "") });
+    for (x, y, key) in [(750.0, 70.0, "F1"), (750.0, 140.0, "F2"), (750.0, 205.0, "F3"), (750.0, 270.0, "F4"), (750.0, 335.0, "F5"), (750.0, 400.0, "F6"), (50.0, 470.0, "CH1"), (400.0, 470.0, "CH4"), (30.0, 45.0, "QOFF"), (30.0, 80.0, "QM1"), (30.0, 171.0, "QM2"), (30.0, 236.0, "QM3"), (30.0, 301.0, "QM4"), (30.0, 366.0, "QM5"), (30.0, 431.0, "QM6"), (796.0, 200.0, "MPRevious"), (796.0, 220.0, "MNEXt")] { assert_eq!(Some(key), name(x, y, None).as_deref(), "{x} {y}"); }
+    for (x, y) in [(300.0, 200.0), (750.0, 20.0), (600.0, 470.0), (660.0, 100.0)] { assert!(name(x, y, None).is_none(), "{x} {y}"); }
+    // A list of five lines, the second one is chosen, with the colours of the scope.
+    let mut p = vec![egui::Color32::BLACK; 800 * 480];
+    for y in 42..=169 { p[y * 800 + 620] = egui::Color32::from_rgb(0, 204, 248); }
+    for y in 81..=97 { p[y * 800 + 622] = egui::Color32::from_rgb(0, 128, 160); }
+    let l = list_in(&egui::ColorImage::new([800, 480], p.clone()));
+    assert_eq!(Some(List { top: 42.0, bottom: 169.0, chosen: 89.0 }), l);
+    let (up, down) = ("INCRease KFUNction,1", "DECRease KFUNction,1");
+    assert_eq!(Some("ZKFUNction".to_string()), name(660.0, 92.0, l));
+    assert_eq!(Some(format!("{up} ZKFUNction")), name(660.0, 66.0, l));
+    assert_eq!(Some(format!("{down} {down} {down} ZKFUNction")), name(660.0, 155.0, l));
+    assert_eq!(None, name(660.0, 46.0, l));
+    for y in 81..=97 { p[y * 800 + 622] = egui::Color32::from_rgb(0, 252, 248); }
+    assert_eq!(None, list_in(&egui::ColorImage::new([800, 480], p)));
+    assert_eq!(None, list_in(&egui::ColorImage::filled([800, 480], egui::Color32::from_rgb(0, 204, 248))));
+    assert_eq!([down, up, down, up], [wheel_at(400.0, true, true), wheel_at(400.0, false, true), wheel_at(400.0, true, false), wheel_at(400.0, false, false)]);
+    assert_eq!(["PRESs QNEXt", "PRESs MPRevious", up], [wheel_at(20.0, true, false), wheel_at(750.0, false, false), wheel_at(750.0, false, true)]);
+    // Pictures taken from a real scope, when they are there.
+    for f in std::env::var("LISTS").iter().flat_map(|d| std::fs::read_dir(d).unwrap()) { let f = f.unwrap().path(); println!("{:?} {:?}", f.file_name().unwrap(), list_in(&rigol_power::ui::any_image(&std::fs::read(&f).unwrap()).unwrap())); }
+}

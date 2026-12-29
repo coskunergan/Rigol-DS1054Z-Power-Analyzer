@@ -5,6 +5,7 @@ mod device;
 mod emission;
 mod harmonic;
 mod help;
+pub mod keys;
 pub mod live;
 mod power;
 pub mod quad;

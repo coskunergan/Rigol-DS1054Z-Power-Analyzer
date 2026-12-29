@@ -2,6 +2,7 @@
 //! screen (about 55 ms). So the curves are read again and again and drawn here, one channel after the other, and everything around
 //! them (menus, texts, scales) comes from a screenshot that is renewed when the settings change.
 
+use super::keys::list_in;
 use crate::scope::{ScopeClient, ScopeState};
 use crate::wave::Result;
 use egui::{Color32, ColorImage};
@@ -27,18 +28,19 @@ impl Settings {
 }
 
 #[derive(Default)]
-pub struct Scene { base: Option<(ColorImage, Instant, Settings)>, curves: [Option<Vec<u8>>; 4], last: usize, plain: Option<Instant> }
+pub struct Scene { base: Option<(ColorImage, Instant, Settings)>, curves: [Option<Vec<u8>>; 4], last: usize, plain: Option<Instant>, list: bool }
 impl Scene {
-    /// A key was pressed: for some seconds whole screenshots are shown, because a menu may lie over the grid.
-    pub fn look(&mut self) { self.plain = Some(Instant::now() + Duration::from_secs(4)); }
+    /// A key was pressed: for some seconds, and as long as a list lies over the grid, whole screenshots are shown.
+    pub fn look(&mut self) { self.plain = Some(Instant::now() + Duration::from_millis(2500)); }
     /// The next picture, or none when nothing on it changed.
     pub fn next(&mut self, client: &ScopeClient, now: &Settings, screenshot: impl FnOnce() -> Result<ColorImage>) -> Result<Option<ColorImage>> {
-        let plain = now.on.is_empty() || self.plain.is_some_and(|until| Instant::now() < until);
+        let plain = now.on.is_empty() || self.plain.is_some_and(|until| Instant::now() < until) || self.list;
         if plain || !self.base.as_ref().is_some_and(|(_, taken, of)| of == now && taken.elapsed() < Duration::from_secs(15)) {
             let image = screenshot()?;
+            self.list = list_in(&image).is_some();
             if self.base.as_ref().is_some_and(|b| b.2 != *now) { self.curves = Default::default(); }
             self.base = Some((image.clone(), Instant::now(), now.clone()));
-            if plain || self.curves.iter().all(|c| c.is_none()) { return Ok(Some(image)); }
+            if plain || self.list || self.curves.iter().all(|c| c.is_none()) { return Ok(Some(image)); }
             return Ok(Some(draw(&image, &self.curves)));
         }
         let channel = now.on.iter().copied().find(|&c| c > self.last).unwrap_or(now.on[0]);

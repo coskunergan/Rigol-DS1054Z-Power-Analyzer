@@ -20,10 +20,9 @@ const EXTRA: &[(&str, &str)] = &[
     ("Ölçüm sırasında görüntü yenilenmez.", "The picture rests during a measurement."),
     ("Durduruluyor…", "Stopping…"),
     ("Görüntü Modu: RAW dalgaları noktalarından çizer ve en hızlısıdır. BMP ve PNG skopun ekran resmidir. Ek kablo gerekmez.", "Picture Mode: RAW draws the curves from their points and is the fastest. BMP and PNG are screenshots of the scope. No further cable is needed."),
-    ("Fareyle Kontrol açıkken sağdaki altı menü düğmesine ve alttaki kanal adlarına tıklayabilirsiniz.", "With Mouse Control on you can click the six menu buttons on the right and the channel names at the bottom."),
-    ("Bu skopta dokunmatik ekran yoktur; diğer ayarları skopun kendi düğmelerinden yapın.", "This scope has no touch screen; use its own knobs for the other settings."),
+    ("Fareyle Kontrol açıkken menü düğmelerine, açılan listelere, soldaki ölçümlere ve alttaki kanal adlarına tıklayabilirsiniz.", "With Mouse Control on you can click the menu buttons, open lists, the measurements on the left and the channel names at the bottom."),
+    ("Tekerlek skopun çok işlevli düğmesini çevirir, tekerleğe basmak seçer. Sağ ve sol sütunda sayfa değiştirir. Skop yaklaşık bir saniyede yanıt verir.", "The wheel turns the multifunction knob of the scope, pressing it selects. Over the right and left column it changes the page. The scope answers after about a second."),
     ("Görüntü ve tuş komutları aynı kablodan gider.", "Picture and key commands share one cable."),
-    ("Tuş komutu gönderilemedi:", "The key command could not be sent:"),
     ("kare/dk", "frames/min"),
     ("Görüntü Modu", "Picture Mode"),
 ];

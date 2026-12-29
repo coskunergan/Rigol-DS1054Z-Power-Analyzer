@@ -2,7 +2,7 @@
 
 **English** | [Türkçe](#turkce)
 
-Project Version : V0.1.2 (Rust, Linux)  
+Project Version : V0.1.3 (Rust, Linux)  
 Original Program and Design : FIRAT DEVECI, [www.firatdeveci.com](https://www.firatdeveci.com/)
 
 This is a Linux program that turns a Rigol DS1054Z oscilloscope into a power analyzer. It controls the scope over the network, reads the raw samples and calculates power quality, harmonics, spectrum, efficiency and 3-phase power.
@@ -13,7 +13,7 @@ It is a Rust port of Fırat Deveci's C# program [Rigol DHO1104 Power Analyzer](h
 
 ## Features
 
-- **Live Screen**: the scope's screen on the PC, its menu and channel keys by mouse, screenshots (PNG) and video recording (MP4)
+- **Live Screen**: the scope's screen on the PC with mouse control, screenshots (PNG) and video recording (MP4)
 - **Power Quality**: V, I, P, S, Q, PF, cos φ, THD, crest factor, frequency and vector diagram
 - **Harmonics**: table and bar graph with the limits of IEC 61000-3-2 and EN 61000-3-2 AM 14
 - **FFT**: spectrum with peak search, and a conducted EMI pre-test with quasi-peak and average detectors against EN 55032 and EN 55015 limits
@@ -77,6 +77,10 @@ To try it without a scope, choose **Demo Scope** as the address.
   - **RAW**: the program reads the points of the curves and draws them itself, about 16 pictures a second. Channels take turns, so with four channels on each curve is renewed about 4 times a second. The menus and texts around the grid come from a screenshot that is renewed when settings change.
   - **BMP**: whole screenshots, about 2 a second.
   - **PNG**: whole screenshots, about 72 to 85 a minute.
+- It has no touch screen. With **Mouse Control** on, the program presses the keys of the scope instead:
+  - Click the menu buttons on the right, a line of an open list, the measurements on the left (their title switches between horizontal and vertical) or a channel name. As on the scope itself, the name of the channel whose menu is open switches it off.
+  - The wheel turns the multifunction knob, pressing the wheel presses the knob. Over the left and right column the wheel changes the page.
+  - The scope shows the result after about a second. The key commands are not in Rigol's manual; the names come from the notes of [SillyScoper](https://github.com/KrizzleTech/sillyscoper).
 - It has 8-bit samples instead of 12-bit ones, so small signals and the EMI pre-test show more noise. Use as much of the screen height as possible.
 - A single shot with 300,000 points takes 4 to 6 seconds; millions of points take half a minute or more.
 - With the 100 MHz option the scope calls itself DS1104Z. The program shows DS1054Z.
@@ -123,7 +127,7 @@ Fırat Deveci'nin C# ile yazdığı [Rigol DHO1104 Power Analyzer](https://githu
 
 ## Özellikler
 
-- **Canlı Ekran**: skop ekranı bilgisayarda; menü ve kanal tuşları fareyle, ekran görüntüsü (PNG) ve video kaydı (MP4)
+- **Canlı Ekran**: skop ekranı bilgisayarda; fareyle kontrol, ekran görüntüsü (PNG) ve video kaydı (MP4)
 - **Güç Kalitesi**: V, I, P, S, Q, PF, cos φ, THD, tepe faktörü, frekans ve vektör diyagramı
 - **Harmonikler**: IEC 61000-3-2 ve EN 61000-3-2 AM 14 sınırlarıyla tablo ve çubuk grafik
 - **FFT**: tepe aramalı spektrum; EN 55032 ve EN 55015 sınırlarına göre quasi-peak ve average dedektörlü iletkenlik EMI ön testi
@@ -175,6 +179,10 @@ Skop olmadan denemek için adres olarak **Demo Skop** seçin.
   - **RAW**: program dalga noktalarını okuyup kendisi çizer, saniyede yaklaşık 16 kare. Kanallar sırayla okunur; dört kanal açıkken her dalga saniyede yaklaşık 4 kez yenilenir. Izgaranın çevresindeki menü ve yazılar, ayar değişince yenilenen ekran görüntüsünden gelir.
   - **BMP**: tam ekran görüntüsü, saniyede yaklaşık 2 kare.
   - **PNG**: tam ekran görüntüsü, dakikada yaklaşık 72-85 kare.
+- Dokunmatik ekranı yoktur. **Fareyle Kontrol** açıkken program skopun tuşlarına basar:
+  - Sağdaki menü düğmelerine, açılan listenin bir satırına, soldaki ölçümlere (başlığı yatay ve dikey arasında geçer) veya bir kanal adına tıklayın. Skopta olduğu gibi, menüsü açık olan kanalın adına tıklamak o kanalı kapatır.
+  - Tekerlek çok işlevli düğmeyi çevirir, tekerleğe basmak düğmeye basar. Sol ve sağ sütunun üzerinde tekerlek sayfa değiştirir.
+  - Skop sonucu yaklaşık bir saniyede gösterir. Tuş komutları Rigol'ün kılavuzunda yoktur; adlar [SillyScoper](https://github.com/KrizzleTech/sillyscoper) notlarından alınmıştır.
 - Örnekler 12 bit yerine 8 bittir; küçük sinyallerde ve EMI ön testinde gürültü daha fazladır. Sinyal ekran yüksekliğini olabildiğince doldurmalıdır.
 - 300.000 noktalık tek ölçüm 4-6 saniye, milyonlarca nokta yarım dakika veya daha uzun sürer.
 - 100 MHz seçeneği açık olan skop kendini DS1104Z olarak tanıtır. Program DS1054Z yazar.

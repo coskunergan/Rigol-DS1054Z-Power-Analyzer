@@ -2,6 +2,7 @@
 //! picture is made of screenshots; a click on a menu button of the picture presses that button on the scope.
 
 use super::core::Core;
+use super::keys::{self, List};
 use super::theme::{self, at, card, combo, label, left_button, plain, strong, switch, text, Glyph, Role, Side};
 use super::trace::{Scene, Settings};
 use super::App;
@@ -21,17 +22,10 @@ use std::time::{Duration, Instant};
 /// Frames of a recording for every second, with drawn curves and with screenshots; the scope gives fewer, each is repeated until the next one.
 const RATES: [u64; 2] = [20, 5];
 
-/// The key of the scope below a place of its screen of 800 x 480 points.
-pub fn key_at(x: f32, y: f32) -> Option<String> {
-    if x >= 705.0 && (40.0..434.0).contains(&y) { return Some(format!("F{}", (((y - 38.0) / 66.0) as usize).min(5) + 1)); }
-    if y >= 455.0 && x < 468.0 { return Some(format!("CH{}", (x / 117.0) as usize + 1)); }
-    None
-}
-
 struct Fetching { client: Arc<ScopeClient>, stop: Arc<AtomicBool>, rest: Arc<AtomicBool>, wish: Arc<Mutex<Wish>> }
 /// What the window tells the thread that fetches.
 #[derive(Clone, Default)]
-struct Wish { mode: Mode, pressed: bool, settings: Settings }
+struct Wish { mode: Mode, /** Commands behind `:SYSTem:KEY:` in their order. */ keys: Vec<String>, settings: Settings }
 struct Recording { file: PathBuf, stop: Arc<AtomicBool>, frame: Arc<Mutex<Arc<ColorImage>>>, since: Instant, writer: JoinHandle<()> }
 
 #[derive(Default)]
@@ -48,6 +42,12 @@ pub struct LivePage {
     failed_for: Option<Arc<ScopeClient>>,
     pub no_mouse: bool,
     mode: Mode,
+    /// The open list of the last picture.
+    list: Option<List>,
+    /// The place of the last click, on the screen of the scope, and the time.
+    clicked: Option<(Rect, Instant)>,
+    /// Parts of a step of the wheel.
+    wheel: f32,
 }
 /// Where the picture of a DS1000Z comes from. The others know screenshots only.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -72,7 +72,7 @@ impl LivePage {
         if client.is_none() { self.end_recording(); self.texture = None; self.frame = None; self.failed_for = None; }
         let Some(client) = client else { return };
         if self.fetching.is_some() || !active && self.recording.is_none() || self.failed_for.as_ref().is_some_and(|c| Arc::ptr_eq(c, client)) { return; }
-        let f = Fetching { client: client.clone(), stop: Default::default(), rest: Arc::new(AtomicBool::new(core.working)), wish: Arc::new(Mutex::new(Wish { mode: self.mode, pressed: false, settings: core.scope.as_ref().map(Settings::of).unwrap_or_default() })) };
+        let f = Fetching { client: client.clone(), stop: Default::default(), rest: Arc::new(AtomicBool::new(core.working)), wish: Arc::new(Mutex::new(Wish { mode: self.mode, keys: Vec::new(), settings: core.scope.as_ref().map(Settings::of).unwrap_or_default() })) };
         let (client, stop, rest, wish, poster) = (f.client.clone(), f.stop.clone(), f.rest.clone(), f.wish.clone(), core.poster.clone());
         self.fetching = Some(f);
         self.seen.clear();
@@ -82,9 +82,13 @@ impl LivePage {
             let mut scene = Scene::default();
             while !stop.load(Ordering::Relaxed) {
                 if rest.load(Ordering::Relaxed) { scene = Scene::default(); sleep(Duration::from_millis(100)); continue; }
-                let now = { let mut w = wish.lock().unwrap(); let now = w.clone(); w.pressed = false; now };
-                if now.pressed { scene.look(); }
+                let now = { let mut w = wish.lock().unwrap(); let now = w.clone(); w.keys.clear(); now };
+                if !now.keys.is_empty() { scene.look(); }
                 let made = super::core::guarded(|| {
+                    // Sent between two pictures, one after the other, and with a rest, or the scope loses some.
+                    for k in &now.keys { client.send(&format!(":SYSTem:KEY:{k}"))?; sleep(Duration::from_millis(120)); }
+                    // A screenshot asked for too early holds the key back, up to six seconds; after 0.4 s it is there in the first picture.
+                    if !now.keys.is_empty() { sleep(Duration::from_millis(300)); }
                     let screenshot = || super::any_image(&if bmp && now.mode != Mode::Png { client.read_picture() } else { client.read_screen() }?);
                     if now.mode == Mode::Raw { scene.next(&client, &now.settings, screenshot) } else { screenshot().map(Some) }
                 });
@@ -107,6 +111,7 @@ impl LivePage {
         let i = Arc::new(i);
         if let Some(r) = &self.recording { *r.frame.lock().unwrap() = i.clone(); }
         core.poster.show_texture(&mut self.texture, &i);
+        self.list = keys::list_in(&i);
         self.frame = Some(i);
         self.seen.push(Instant::now());
         if self.seen.len() > if self.mode == Mode::Raw { 60 } else { 10 } { self.seen.remove(0); }
@@ -149,13 +154,38 @@ impl LivePage {
         ui.painter().image(texture.id(), picture, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
         if core.working { text(ui.painter(), at(picture.left() + 10.0, picture.bottom() - 30.0, picture.width() - 20.0, 24.0), t("Ölçüm sırasında görüntü yenilenmez."), plain(10.0), pal::orange(), Side::Left); }
         let answer = theme::touch(ui, picture, Sense::click());
-        if self.no_mouse || core.working { return; }
+        if self.no_mouse || core.working || !core.identity().z() { return; }
+        self.mouse(ui, picture, &answer);
+    }
+    /// Clicks, the wheel and its button on the picture.
+    fn mouse(&mut self, ui: &Ui, picture: Rect, answer: &egui::Response) {
         let to_scope = |p: Pos2| ((p.x - picture.left()) / picture.width() * 800.0, (p.y - picture.top()) / picture.height() * 480.0);
-        let key = answer.hover_pos().map(to_scope).and_then(|p| key_at(p.0, p.1));
-        if let Some(key) = key {
-            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-            if answer.clicked() { press(core, key); if let Some(f) = &self.fetching { f.wish.lock().unwrap().pressed = true; } }
+        let on_picture = |r: Rect| Rect::from_min_max(picture.min + r.min.to_vec2() * picture.width() / 800.0, picture.min + r.max.to_vec2() * picture.width() / 800.0);
+        // The scope answers after about a second, so the click itself is shown at once.
+        const SHOWN: f32 = 1.2;
+        if let Some((area, when)) = self.clicked {
+            let left = 1.0 - when.elapsed().as_secs_f32() / SHOWN;
+            if left > 0.0 { ui.painter().rect_filled(on_picture(area), 4.0, Color32::from_white_alpha((left * 110.0) as u8)); ui.ctx().request_repaint_after(Duration::from_millis(30)); } else { self.clicked = None; }
         }
+        let (Some(f), Some(p)) = (&self.fetching, answer.hover_pos().map(to_scope)) else { return };
+        let since = self.clicked.map_or(f32::MAX, |c| c.1.elapsed().as_secs_f32());
+        let mut keys = Vec::new();
+        if let Some(target) = keys::target_at(p.0, p.1, self.list) {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            ui.painter().rect_stroke(on_picture(target.area), 4.0, egui::Stroke::new(1.0, Color32::from_white_alpha(90)), egui::StrokeKind::Inside);
+            // A second click on a channel would switch it off, one on a list would count from a line that is no longer chosen.
+            let again = since < SHOWN && (target.keys.len() > 1 || target.keys[0] == keys::push() || target.keys[0].contains("CH"));
+            if answer.clicked() && !again { keys = target.keys; self.clicked = Some((target.area, Instant::now())); }
+        }
+        if answer.clicked_by(egui::PointerButton::Middle) { keys.push(keys::push()); }
+        self.wheel += ui.input(|i| i.events.iter().map(|e| match e { egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta, .. } => delta.y / 50.0, egui::Event::MouseWheel { delta, .. } => delta.y, _ => 0.0 }).sum::<f32>());
+        let steps = self.wheel.trunc();
+        self.wheel -= steps;
+        for _ in 0..steps.abs().min(10.0) as usize { keys.push(keys::wheel_at(p.0, steps < 0.0, self.list.is_some())); }
+        if keys.is_empty() { return; }
+        let mut wish = f.wish.lock().unwrap();
+        // Turning on while the scope is still busy should not go on for minutes.
+        if wish.keys.len() < 20 { wish.keys.extend(keys); }
     }
     fn ask(&mut self, core: &mut Core, kind: &str, ending: &'static str, then: impl FnOnce(&mut App, PathBuf) + Send + 'static) {
         let name = format!("{}{}.{ending}", file_prefix(&core.model()), chrono::Local::now().format("%Y-%m-%d_%H-%M-%S"));
@@ -222,10 +252,4 @@ impl App {
         self.live.failed_for = Some(c);
         self.core.fail("Canlı görüntü alınamadı:", &e);
     }
-}
-/// The scope refuses names it does not know, so a click can do no harm; the command itself is not in the manual of Rigol.
-fn press(core: &mut Core, key: String) {
-    let Some(c) = core.client.clone() else { return };
-    let poster = core.poster.clone();
-    spawn(move || if let Err(e) = c.send(&format!(":SYSTem:KEY:PRESs {key}")) { poster.post(move |a| a.core.fail("Tuş komutu gönderilemedi:", &e)); });
 }
