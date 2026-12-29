@@ -11,6 +11,7 @@ pub mod quad;
 pub mod raster;
 pub mod spectrum;
 pub mod theme;
+pub mod trace;
 pub mod waves;
 
 use crate::file::{Kind, Part, Saved};
@@ -373,6 +374,20 @@ fn open_power(m: Saved) -> Result<Post> {
     let mut r = analyze(wave(0), wave(1), None)?;
     part.mark(&mut r);
     Ok(Box::new(move |a: &mut App| { a.core.state = State::from_file(&r); a.core.last = Some(Arc::new(r)); }))
+}
+/// Reads a picture of the scope, BMP or PNG.
+pub fn any_image(bytes: &[u8]) -> Result<egui::ColorImage> { if bytes.starts_with(b"BM") { bmp_image(bytes) } else { png_image(bytes) } }
+/// Reads an unpacked BMP of 24 bits.
+fn bmp_image(bytes: &[u8]) -> Result<egui::ColorImage> {
+    let four = |at: usize| bytes.get(at..at + 4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or(Error::Garbled);
+    let (start, w, h, kind, packed) = (four(10)?, four(18)?, four(22)?, four(26)?, four(30)?);
+    if start < 54 || !(1..=4096).contains(&w) || h == 0 || h.unsigned_abs() > 4096 || kind >> 16 != 24 || packed != 0 { return Err(Error::Garbled); }
+    let (start, w, rows) = (start as usize, w as usize, h.unsigned_abs() as usize);
+    let line = (w * 3).next_multiple_of(4);
+    let all = bytes.get(start..start + line * rows).ok_or(Error::Garbled)?;
+    // The lowest line comes first, unless the height is negative.
+    let pixels = (0..rows).flat_map(|y| { let y = if h > 0 { rows - 1 - y } else { y }; all[y * line..][..w * 3].chunks_exact(3).map(|p| Color32::from_rgb(p[2], p[1], p[0])) }).collect();
+    Ok(egui::ColorImage::new([w, rows], pixels))
 }
 /// Reads a PNG of any colour kind.
 pub fn png_image(bytes: &[u8]) -> Result<egui::ColorImage> {

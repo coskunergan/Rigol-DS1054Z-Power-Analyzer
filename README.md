@@ -2,7 +2,7 @@
 
 **English** | [Türkçe](#turkce)
 
-Project Version : V0.1.0 (Rust, Linux)  
+Project Version : V0.1.2 (Rust, Linux)  
 Original Program and Design : FIRAT DEVECI, [www.firatdeveci.com](https://www.firatdeveci.com/)
 
 This is a Linux program that turns a Rigol DS1054Z oscilloscope into a power analyzer. It controls the scope over the network, reads the raw samples and calculates power quality, harmonics, spectrum, efficiency and 3-phase power.
@@ -73,7 +73,10 @@ To try it without a scope, choose **Demo Scope** as the address.
 
 ## What Is Different on the DS1054Z
 
-- It has no live video. The live screen is a row of screenshots, about 85 a minute.
+- It has no live video like the DHO1104. The live screen has three picture modes instead:
+  - **RAW**: the program reads the points of the curves and draws them itself, about 16 pictures a second. Channels take turns, so with four channels on each curve is renewed about 4 times a second. The menus and texts around the grid come from a screenshot that is renewed when settings change.
+  - **BMP**: whole screenshots, about 2 a second.
+  - **PNG**: whole screenshots, about 72 to 85 a minute.
 - It has 8-bit samples instead of 12-bit ones, so small signals and the EMI pre-test show more noise. Use as much of the screen height as possible.
 - A single shot with 300,000 points takes 4 to 6 seconds; millions of points take half a minute or more.
 - With the 100 MHz option the scope calls itself DS1104Z. The program shows DS1054Z.
@@ -168,7 +171,10 @@ Skop olmadan denemek için adres olarak **Demo Skop** seçin.
 
 ## DS1054Z'de Farklı Olanlar
 
-- Skop canlı video vermez. Canlı ekran art arda alınan ekran görüntüleridir, dakikada yaklaşık 85 kare.
+- Skop, DHO1104 gibi canlı video vermez. Onun yerine canlı ekranın üç görüntü modu vardır:
+  - **RAW**: program dalga noktalarını okuyup kendisi çizer, saniyede yaklaşık 16 kare. Kanallar sırayla okunur; dört kanal açıkken her dalga saniyede yaklaşık 4 kez yenilenir. Izgaranın çevresindeki menü ve yazılar, ayar değişince yenilenen ekran görüntüsünden gelir.
+  - **BMP**: tam ekran görüntüsü, saniyede yaklaşık 2 kare.
+  - **PNG**: tam ekran görüntüsü, dakikada yaklaşık 72-85 kare.
 - Örnekler 12 bit yerine 8 bittir; küçük sinyallerde ve EMI ön testinde gürültü daha fazladır. Sinyal ekran yüksekliğini olabildiğince doldurmalıdır.
 - 300.000 noktalık tek ölçüm 4-6 saniye, milyonlarca nokta yarım dakika veya daha uzun sürer.
 - 100 MHz seçeneği açık olan skop kendini DS1104Z olarak tanıtır. Program DS1054Z yazar.

@@ -1,6 +1,6 @@
 [package]
 name = "rigol-power-analyzer"
-version = "0.1.0"
+version = "0.1.2"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Rigol osiloskobunu güç analizörüne dönüştürür (Fırat Deveci'nin C# programının Rust çevirisi)"

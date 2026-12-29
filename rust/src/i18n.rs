@@ -19,12 +19,13 @@ const EXTRA: &[(&str, &str)] = &[
     ("Kaydı oluşturmak için ffmpeg gerekir.", "ffmpeg is needed for recording."),
     ("Ölçüm sırasında görüntü yenilenmez.", "The picture rests during a measurement."),
     ("Durduruluyor…", "Stopping…"),
-    ("Görüntü ekran resimlerinden oluşur, dakikada yaklaşık 90 kare gelir. Ek kablo gerekmez.", "The picture is made of screenshots, about 90 frames per minute. No further cable is needed."),
+    ("Görüntü Modu: RAW dalgaları noktalarından çizer ve en hızlısıdır. BMP ve PNG skopun ekran resmidir. Ek kablo gerekmez.", "Picture Mode: RAW draws the curves from their points and is the fastest. BMP and PNG are screenshots of the scope. No further cable is needed."),
     ("Fareyle Kontrol açıkken sağdaki altı menü düğmesine ve alttaki kanal adlarına tıklayabilirsiniz.", "With Mouse Control on you can click the six menu buttons on the right and the channel names at the bottom."),
     ("Bu skopta dokunmatik ekran yoktur; diğer ayarları skopun kendi düğmelerinden yapın.", "This scope has no touch screen; use its own knobs for the other settings."),
     ("Görüntü ve tuş komutları aynı kablodan gider.", "Picture and key commands share one cable."),
     ("Tuş komutu gönderilemedi:", "The key command could not be sent:"),
     ("kare/dk", "frames/min"),
+    ("Görüntü Modu", "Picture Mode"),
 ];
 
 pub fn set_english(on: bool) { ENGLISH.store(on, Ordering::Relaxed); }

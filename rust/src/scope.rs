@@ -5,6 +5,7 @@ use crate::wave::{Error, Result, Stop};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -231,7 +232,13 @@ pub type Traffic = Arc<dyn Fn(bool, &str) + Send + Sync>;
 struct Link { transport: Option<Box<dyn Transport>>, faulted: bool }
 
 /// Blocking, serialized SCPI access. Call from a worker thread.
-pub struct ScopeClient { link: Mutex<Link>, pub identity: Identity, traffic: Traffic }
+pub struct ScopeClient {
+    link: Mutex<Link>,
+    pub identity: Identity,
+    traffic: Traffic,
+    /// The channel whose curve on the screen is ready to be read, or 0. Only changed while the link is held.
+    curve: AtomicUsize,
+}
 impl ScopeClient {
     pub fn new(mut transport: Box<dyn Transport>, traffic: Traffic) -> Result<ScopeClient> {
         // The scope delivers replies left over from an abandoned link to the next one. Skip them until something shaped like an identity (four comma separated fields) arrives.
@@ -247,7 +254,7 @@ impl ScopeClient {
         let reply = first().map_err(|e| match e { Error::Timeout(_) | Error::Link(_) => Error::Link(t("Skop yanıt vermiyor. Başka bir program skopa bağlı olabilir.").into()), e => e })?;
         let identity = Identity::parse(&reply)?;
         transport.discard_pending();
-        Ok(ScopeClient { link: Mutex::new(Link { transport: Some(transport), faulted: false }), identity, traffic })
+        Ok(ScopeClient { link: Mutex::new(Link { transport: Some(transport), faulted: false }), identity, traffic, curve: AtomicUsize::new(0) })
     }
     /// Address of a scope, or "Demo Skop".
     pub fn open(address: &str, traffic: Traffic) -> Result<ScopeClient> {
@@ -290,12 +297,45 @@ impl ScopeClient {
             if data.starts_with(&[0x89, b'P', b'N', b'G']) { Ok(data) } else { Err(Error::Garbled) }
         })
     }
+    /// The scope's screen as quickly as it gives it: a DS1000Z needs 0.48 s for a BMP and 0.70 s for a PNG, which it has to pack first.
+    pub fn read_picture(&self) -> Result<Vec<u8>> {
+        if !self.identity.z() { return self.read_screen(); }
+        self.exchange(|l| {
+            let ask = ":DISPlay:DATA? ON,OFF,BMP24";
+            (self.traffic)(true, ask);
+            l.send(ask)?;
+            let data = l.read_block()?;
+            (self.traffic)(false, &format!("BMP, {} B", data.len()));
+            Ok(data)
+        })
+    }
+    /// The 1200 points of a curve on the screen of a DS1000Z, or none when the channel is off.
+    pub fn read_curve(&self, channel: usize) -> Result<Option<Vec<u8>>> {
+        self.exchange(|l| {
+            let ask = |l: &mut dyn Transport, c: &str| -> Result<String> { l.send(c)?; l.read_line() };
+            // Waiting for the curve of a channel that is off would cost the link.
+            if !is_on(&ask(l, &format!(":CHANnel{channel}:DISPlay?"))?) { return Ok(Ok(None)); }
+            let ready = self.curve.swap(0, Relaxed);
+            if ready == 0 {
+                l.send(":WAVeform:FORMat BYTE\n:WAVeform:MODE RAW\n:WAVeform:MODE NORMal\n:WAVeform:STARt 1\n:WAVeform:STOP 1200")?;
+                // With the range of an earlier long record in force the scope stops answering for good.
+                let range = (ask(l, ":WAVeform:STARt?")?, ask(l, ":WAVeform:STOP?")?);
+                if range != ("1".into(), "1200".into()) { return Ok(Err(Error::Other(format!(":WAVeform:STARt?/STOP? → {} {}", range.0, range.1)))); }
+            }
+            if ready != channel { l.send(&format!(":WAVeform:SOURce CHANnel{channel}"))?; }
+            l.send(":WAVeform:DATA?")?;
+            let data = l.read_block()?;
+            self.curve.store(channel, Relaxed);
+            Ok(Ok(Some(data)))
+        })?
+    }
     /// Raw samples of a stopped scope: 8 bit from a DS1000Z, 16 bit from the others. First counts from 1.
     pub fn read_raw(&self, channel: usize, first: usize, count: usize) -> Result<(Vec<u16>, String)> {
         let z = self.identity.z();
         let format = if z { "BYTE" } else { "WORD" };
         for _ in 0..3 {
             let got = self.exchange(|l| {
+                self.curve.store(0, Relaxed);
                 let work = |l: &mut dyn Transport| -> Result<(Vec<u16>, String)> {
                     // The range is only accepted after the mode was left and entered again; otherwise the range of an earlier, longer record stays in force.
                     let ask = format!(":WAVeform:SOURce CHANnel{channel}\n:WAVeform:FORMat {format}\n:WAVeform:MODE NORMal\n:WAVeform:MODE RAW\n:WAVeform:STARt {first}\n:WAVeform:STOP {}\n:WAVeform:PREamble?", first + count - 1);

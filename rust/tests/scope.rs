@@ -133,3 +133,29 @@ fn over_the_network() {
     }
     assert!(TcpTransport::open("127.0.0.1:1", 500, 500).is_err());
 }
+#[test]
+fn curves_of_the_screen() {
+    use rigol_power::ui::trace;
+    let c = ScopeClient::open("demo", quiet()).unwrap();
+    for channel in [1, 1, 2, 4] { assert_eq!(1200, c.read_curve(channel).unwrap().unwrap().len()); }
+    // A measurement in between leaves another range behind.
+    c.send(":STOP").unwrap();
+    assert_eq!(100, c.read_raw(1, 5001, 100).unwrap().0.len());
+    assert_eq!(1200, c.read_curve(1).unwrap().unwrap().len());
+    c.send(":CHANnel3:DISPlay 0").unwrap();
+    assert!(c.read_curve(3).unwrap().is_none());
+    assert_eq!(1200, c.read_curve(2).unwrap().unwrap().len());
+
+    let base = egui::ColorImage::filled([800, 480], egui::Color32::RED);
+    for n in [0, 1, 7, 600, 1200, 5000] {
+        for code in [0u8, 27, 127, 227, 255] {
+            let i = trace::draw(&base, &[Some(vec![code; n]), None, None, None]);
+            let at = |x: usize, y: usize| i.pixels()[y * 800 + x];
+            assert!([(83, 238), (685, 238), (300, 37), (300, 439)].iter().all(|&(x, y)| at(x, y) == egui::Color32::RED));
+            let y = (238 - (code as i32 - 127) * 2).clamp(38, 437) as usize;
+            assert_eq!(n > 0, at(301, y) == egui::Color32::from_rgb(248, 252, 0), "{n} points of {code}");
+        }
+    }
+    let small = egui::ColorImage::filled([10, 10], egui::Color32::RED);
+    assert_eq!(small, trace::draw(&small, &[const { None }; 4]));
+}

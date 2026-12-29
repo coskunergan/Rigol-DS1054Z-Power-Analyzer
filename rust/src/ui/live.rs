@@ -2,7 +2,8 @@
 //! picture is made of screenshots; a click on a menu button of the picture presses that button on the scope.
 
 use super::core::Core;
-use super::theme::{self, at, card, label, left_button, plain, strong, switch, text, Glyph, Role, Side};
+use super::theme::{self, at, card, combo, label, left_button, plain, strong, switch, text, Glyph, Role, Side};
+use super::trace::{Scene, Settings};
 use super::App;
 use crate::i18n::t;
 use crate::palette::{self as pal, Tone};
@@ -17,8 +18,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::{sleep, spawn, JoinHandle};
 use std::time::{Duration, Instant};
 
-/// Frames of a recording for every second; the scope gives fewer, each is repeated until the next one.
-const RATE: u64 = 5;
+/// Frames of a recording for every second, with drawn curves and with screenshots; the scope gives fewer, each is repeated until the next one.
+const RATES: [u64; 2] = [20, 5];
 
 /// The key of the scope below a place of its screen of 800 x 480 points.
 pub fn key_at(x: f32, y: f32) -> Option<String> {
@@ -27,7 +28,10 @@ pub fn key_at(x: f32, y: f32) -> Option<String> {
     None
 }
 
-struct Fetching { client: Arc<ScopeClient>, stop: Arc<AtomicBool>, rest: Arc<AtomicBool> }
+struct Fetching { client: Arc<ScopeClient>, stop: Arc<AtomicBool>, rest: Arc<AtomicBool>, wish: Arc<Mutex<Wish>> }
+/// What the window tells the thread that fetches.
+#[derive(Clone, Default)]
+struct Wish { mode: Mode, pressed: bool, settings: Settings }
 struct Recording { file: PathBuf, stop: Arc<AtomicBool>, frame: Arc<Mutex<Arc<ColorImage>>>, since: Instant, writer: JoinHandle<()> }
 
 #[derive(Default)]
@@ -43,38 +47,58 @@ pub struct LivePage {
     failure: String,
     failed_for: Option<Arc<ScopeClient>>,
     pub no_mouse: bool,
+    mode: Mode,
 }
+/// Where the picture of a DS1000Z comes from. The others know screenshots only.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub enum Mode { /** The points of the curves, drawn here. */ Raw, /** Screenshots that are not packed. */ Bmp, #[default] /** Packed screenshots. */ Png }
+fn mode(core: &Core) -> Mode { if core.identity().z() { [Mode::Raw, Mode::Bmp, Mode::Png][core.prefs.number("LiveMode", 0, 2)] } else { Mode::Png } }
 fn png(client: &ScopeClient) -> Result<Vec<u8>> { client.read_screen() }
 
 impl LivePage {
     /// The picture is only fetched while it is on show or being recorded, and rests during a measurement.
     pub fn update(&mut self, core: &Core, active: bool) {
         let client = core.client.as_ref().filter(|_| !core.demo && !core.leaving);
+        self.mode = mode(core);
         if let Some(f) = &self.fetching {
+            let mut w = f.wish.lock().unwrap();
+            if w.mode != self.mode { self.seen.clear(); }
+            w.mode = self.mode;
+            if let Some(s) = &core.scope { w.settings = Settings::of(s); }
+            drop(w);
             f.rest.store(core.working, Ordering::Relaxed);
             if !client.is_some_and(|c| Arc::ptr_eq(c, &f.client)) || !active && self.recording.is_none() { self.stop(); }
         }
         if client.is_none() { self.end_recording(); self.texture = None; self.frame = None; self.failed_for = None; }
         let Some(client) = client else { return };
         if self.fetching.is_some() || !active && self.recording.is_none() || self.failed_for.as_ref().is_some_and(|c| Arc::ptr_eq(c, client)) { return; }
-        let f = Fetching { client: client.clone(), stop: Default::default(), rest: Arc::new(AtomicBool::new(core.working)) };
-        let (client, stop, rest, poster) = (f.client.clone(), f.stop.clone(), f.rest.clone(), core.poster.clone());
+        let f = Fetching { client: client.clone(), stop: Default::default(), rest: Arc::new(AtomicBool::new(core.working)), wish: Arc::new(Mutex::new(Wish { mode: self.mode, pressed: false, settings: core.scope.as_ref().map(Settings::of).unwrap_or_default() })) };
+        let (client, stop, rest, wish, poster) = (f.client.clone(), f.stop.clone(), f.rest.clone(), f.wish.clone(), core.poster.clone());
         self.fetching = Some(f);
         self.seen.clear();
         self.failure.clear();
         spawn(move || {
-            let mut missed = 0;
+            let (mut missed, mut bmp) = (0, true);
+            let mut scene = Scene::default();
             while !stop.load(Ordering::Relaxed) {
-                if rest.load(Ordering::Relaxed) { sleep(Duration::from_millis(100)); continue; }
-                let made = super::core::guarded(|| super::png_image(&png(&client)?));
+                if rest.load(Ordering::Relaxed) { scene = Scene::default(); sleep(Duration::from_millis(100)); continue; }
+                let now = { let mut w = wish.lock().unwrap(); let now = w.clone(); w.pressed = false; now };
+                if now.pressed { scene.look(); }
+                let made = super::core::guarded(|| {
+                    let screenshot = || super::any_image(&if bmp && now.mode != Mode::Png { client.read_picture() } else { client.read_screen() }?);
+                    if now.mode == Mode::Raw { scene.next(&client, &now.settings, screenshot) } else { screenshot().map(Some) }
+                });
                 if stop.load(Ordering::Relaxed) { break; }
                 match made {
-                    Ok(i) => { missed = 0; let own = stop.clone(); poster.post(move |a| if !own.load(Ordering::Relaxed) { a.live.take(&a.core, i); }); }
+                    Ok(None) => missed = 0,
+                    Ok(Some(i)) => { missed = 0; let own = stop.clone(); poster.post(move |a| if !own.load(Ordering::Relaxed) { a.live.take(&a.core, i); }); }
+                    // Another firmware may not know the quick format.
+                    Err(Error::Garbled) if bmp && now.mode != Mode::Png => bmp = false,
                     // A single lost picture should not bother anybody.
                     Err(_) if missed < 2 => { missed += 1; sleep(Duration::from_millis(400)); }
                     Err(e) => { let c = client.clone(); poster.post(move |a| a.lost_picture(c, e)); break; }
                 }
-                sleep(Duration::from_millis(30)); // room for the other questions to the scope
+                sleep(Duration::from_millis(if now.mode == Mode::Raw { 3 } else { 30 })); // room for the other questions to the scope
             }
         });
     }
@@ -85,9 +109,10 @@ impl LivePage {
         core.poster.show_texture(&mut self.texture, &i);
         self.frame = Some(i);
         self.seen.push(Instant::now());
-        if self.seen.len() > 10 { self.seen.remove(0); }
+        if self.seen.len() > if self.mode == Mode::Raw { 60 } else { 10 } { self.seen.remove(0); }
     }
-    fn rate(&self) -> Option<f64> { let (a, b) = (self.seen.first()?, self.seen.last()?); (self.seen.len() > 1).then(|| (self.seen.len() - 1) as f64 / b.duration_since(*a).as_secs_f64().max(1e-3) * 60.0) }
+    /// Pictures in a minute.
+    pub fn rate(&self) -> Option<f64> { let (a, b) = (self.seen.first()?, self.seen.last()?); (self.seen.len() > 1).then(|| (self.seen.len() - 1) as f64 / b.duration_since(*a).as_secs_f64().max(1e-3) * 60.0) }
 
     pub fn show(&mut self, core: &mut Core, ui: &mut Ui, r: Rect) {
         let put = |x: f32, y: f32, w: f32, h: f32| at(r.left() + x, r.top() + y, w, h);
@@ -96,7 +121,7 @@ impl LivePage {
         let connected = core.client.is_some() && !core.demo;
         let live = self.fetching.is_some();
         let (state, tone) = if !live { (t(if core.demo { "Demo" } else if connected { "Durduruldu" } else { "Bağlanmadı" }).to_string(), Tone::Muted) } else if core.working { (core.state.text.clone(), core.state.tone) } else {
-            match self.rate() { Some(n) => (format!("●  {}  ·  {n:.0} {}", t("Canlı"), t("kare/dk")), Tone::Success), None => (t("Görüntü bekleniyor…").into(), Tone::Ink) }
+            match self.rate() { Some(n) if self.mode == Mode::Raw => (format!("●  {}  ·  {:.0} {}", t("Canlı"), n / 60.0, t("kare/sn")), Tone::Success), Some(n) => (format!("●  {}  ·  {n:.0} {}", t("Canlı"), t("kare/dk")), Tone::Success), None => (t("Görüntü bekleniyor…").into(), Tone::Ink) }
         };
         label(ui, put(12.0, 34.0, 176.0, 22.0), &state, 9.0, tone);
         let recording = self.recording.is_some();
@@ -107,7 +132,13 @@ impl LivePage {
         if left_button(ui, put(12.0, 206.0, 176.0, 38.0), Glyph::Folder, t("Klasörü Aç"), Role::Normal, folder.is_some(), 9.5) { if let Some(f) = folder { if let Err(e) = Command::new("xdg-open").arg(f).stdout(Stdio::null()).stderr(Stdio::null()).spawn() { core.fail("Klasör açılamadı:", &e.into()); } } }
         let mut mouse = !self.no_mouse;
         if switch(ui, put(14.0, 272.0, 172.0, 28.0), t("Fareyle Kontrol"), &mut mouse, true) { self.no_mouse = !mouse; }
-        if let Some(x) = &self.recording { let s = x.since.elapsed().as_secs(); strong(ui, put(12.0, 308.0, 176.0, 26.0), &format!("●  {}  {:02}:{:02}:{:02}", t("Kayıt"), s / 3600, s / 60 % 60, s % 60), 10.0, Tone::Danger); ui.ctx().request_repaint_after(Duration::from_millis(500)); }
+        if core.identity().z() {
+            label(ui, put(12.0, 304.0, 176.0, 22.0), t("Görüntü Modu"), 9.0, Tone::Muted);
+            let names = [format!("RAW  ·  ~16 {}", t("kare/sn")), format!("BMP  ·  ~2 {}", t("kare/sn")), format!("PNG  ·  ~72 {}", t("kare/dk"))];
+            let mut chosen = core.prefs.number("LiveMode", 0, 2);
+            if combo(ui, put(12.0, 326.0, 176.0, 30.0), &names, &mut chosen, true) { core.prefs.set_number("LiveMode", chosen); core.store(); }
+        }
+        if let Some(x) = &self.recording { let s = x.since.elapsed().as_secs(); strong(ui, put(12.0, 364.0, 176.0, 26.0), &format!("●  {}  {:02}:{:02}:{:02}", t("Kayıt"), s / 3600, s / 60 % 60, s % 60), 10.0, Tone::Danger); ui.ctx().request_repaint_after(Duration::from_millis(500)); }
 
         let place = Rect::from_min_max(pos2(r.left() + 212.0, r.top()), r.max);
         let message = if !connected { t(if core.demo { "Demo skopun canlı ekranı yoktur. Gerçek bir skopa bağlanın." } else { "Canlı ekran için skopa bağlanın." }).to_string() } else if !self.failure.is_empty() { self.failure.clone() } else { t("Görüntü bekleniyor…").into() };
@@ -123,7 +154,7 @@ impl LivePage {
         let key = answer.hover_pos().map(to_scope).and_then(|p| key_at(p.0, p.1));
         if let Some(key) = key {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-            if answer.clicked() { press(core, key); }
+            if answer.clicked() { press(core, key); if let Some(f) = &self.fetching { f.wish.lock().unwrap().pressed = true; } }
         }
     }
     fn ask(&mut self, core: &mut Core, kind: &str, ending: &'static str, then: impl FnOnce(&mut App, PathBuf) + Send + 'static) {
@@ -142,8 +173,9 @@ impl LivePage {
         let Some(first) = self.frame.clone() else { return Err(Error::Other(t("Görüntü bekleniyor…").into())) };
         if self.recording.is_some() { return Ok(()); }
         let (w, h) = (first.width(), first.height());
+        let rate = RATES[(self.mode != Mode::Raw) as usize];
         let mut child = Command::new("ffmpeg")
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{w}x{h}"), "-r", &RATE.to_string(), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4"])
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{w}x{h}"), "-r", &rate.to_string(), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4"])
             .arg(&file).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()
             .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Error::Other(t("Kaydı oluşturmak için ffmpeg gerekir.").into()) } else { e.into() })?;
         let stop: Arc<AtomicBool> = Default::default();
@@ -157,12 +189,12 @@ impl LivePage {
             let mut of: Option<Arc<ColorImage>> = None;
             loop {
                 let last = ended.load(Ordering::Relaxed);
-                let due = (since.elapsed().as_millis() as u64 * RATE / 1000 + 1).max(written);
+                let due = (since.elapsed().as_millis() as u64 * rate / 1000 + 1).max(written);
                 let now = latest.lock().unwrap().clone();
                 if !of.as_ref().is_some_and(|o| Arc::ptr_eq(o, &now)) && now.width() == w && now.height() == h { bytes = now.pixels().iter().flat_map(|c| [c.r(), c.g(), c.b()]).collect(); of = Some(now); }
                 while written < due && !broken { broken = to.write_all(&bytes).is_err(); written += 1; }
                 if last || broken { break; }
-                sleep(Duration::from_millis(1000 / RATE / 2));
+                sleep(Duration::from_millis(1000 / rate / 2));
             }
             drop(to);
             let done = child.wait_with_output();

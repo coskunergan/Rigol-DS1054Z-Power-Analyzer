@@ -37,8 +37,13 @@ fn live_picture() {
         s.connect();
         s.app.select(Tab::Live);
         s.wait(|a| a.live.frame.is_some());
-        s.pass(Duration::from_secs(5));
-        s.see(if english { "live-en" } else { "live-tr" });
+        for (mode, name) in ["raw", "bmp", "png"].iter().enumerate() {
+            s.app.core.prefs.set_number("LiveMode", mode);
+            s.pass(Duration::from_secs(8));
+            println!("{name}: {:.1} pictures a second, failure {:?}", s.app.live.rate().unwrap_or(0.0) / 60.0, s.app.core.status().0);
+            s.see(&format!("live-{name}-{}", if english { "en" } else { "tr" }));
+        }
+        println!("slowest frame {:?}", s.slowest);
         s.app.exit();
         std::thread::sleep(Duration::from_millis(500));
     }
